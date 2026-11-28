@@ -155,6 +155,21 @@
   /* ─── PENALTY NOTICE ─── */
   .penalty-notice { background: #1a0a00; border: 1px solid #7c3400; border-radius: 6px; padding: 8px 12px; font-size: 11px; color: var(--orange); display: flex; align-items: center; gap: 6px; }
 
+  /* ─── SCOPE (активни / закрити) ─── */
+  .scope-group { display: inline-flex; border: 1px solid var(--border2); border-radius: var(--radius); overflow: hidden; }
+  .scope-btn { background: var(--bg4); border: none; border-right: 1px solid var(--border2); color: var(--text2); padding: 7px 12px; cursor: pointer; font-size: 11px; white-space: nowrap; transition: all .15s; }
+  .scope-btn:last-child { border-right: none; }
+  .scope-btn.active { background: #1e293b; color: #fff; font-weight: 700; }
+  .contract-row.closed { opacity: .62; border-left-color: #4b5563 !important; }
+  .contract-row.closed:hover { opacity: 1; }
+  .pill-grey { background: #1f2937; color: #9ca3af; }
+  .pill-green { background: var(--green3); color: var(--green2); }
+  .btn-icon-arch { background: #1f2937; color: #d1d5db; border: none; border-radius: 5px; width: 28px; height: 28px; cursor: pointer; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; transition: filter .15s; }
+  .btn-icon-arch:hover { filter: brightness(1.4); }
+  .row-actions { display: flex; gap: 4px; }
+  .closed-banner { background: #111827; border: 1px solid #374151; border-radius: 6px; padding: 8px 12px; font-size: 11px; color: #d1d5db; margin-bottom: 12px; }
+  .warn-box { background: #1a0a00; border: 1px solid #7c3400; border-radius: 6px; padding: 10px 12px; font-size: 11px; color: #fdba74; line-height: 1.6; }
+
   @media (max-width: 700px) {
     .row-main { grid-template-columns: 1fr auto; }
     .row-main > *:not(:first-child):not(:last-child) { display: none; }
@@ -184,7 +199,12 @@
 
 <!-- FILTERS -->
 <div class="filters">
-  <input type="text" id="searchInput" placeholder="🔍  Търсене по длъжник, договор..." oninput="render()">
+  <div class="scope-group">
+    <button class="scope-btn active" id="sActive" onclick="setScope('active')">Активни</button>
+    <button class="scope-btn" id="sClosed" onclick="setScope('closed')">📦 Закрити</button>
+    <button class="scope-btn" id="sAllScope" onclick="setScope('all')">Всички</button>
+  </div>
+  <input type="text" id="searchInput" placeholder="🔍  Търсене по длъжник, договор, съдлъжник, имот, бележки..." oninput="render()">
   <button class="filter-btn active" id="fAll" onclick="setFilter('all')">Всички</button>
   <button class="filter-btn" id="fOverdue" onclick="setFilter('overdue')">⚠ Изтекли</button>
   <button class="filter-btn" id="fExpiring" onclick="setFilter('expiring')">🕐 До 45 дни</button>
@@ -194,6 +214,7 @@
     <option value="principal">Сортиране: Главница</option>
     <option value="monthly">Сортиране: Месечна лихва</option>
     <option value="debtor">Сортиране: Длъжник А-Я</option>
+    <option value="closedDate">Сортиране: Дата на закриване</option>
   </select>
 </div>
 
@@ -430,6 +451,47 @@
   </div>
 </div>
 
+<!-- ══════════════════════════════════════════════════════════
+     CLOSE / ARCHIVE MODAL
+══════════════════════════════════════════════════════════ -->
+<div class="overlay" id="closeModalOverlay" style="display:none" onclick="if(event.target===this)closeCloseModal()">
+  <div class="modal" style="max-width:460px">
+    <div class="modal-header">
+      <span class="modal-title" id="closeModalTitle">📦 Закриване на договор</span>
+      <button class="modal-close" onclick="closeCloseModal()">✕</button>
+    </div>
+    <div id="closeContext" style="margin-bottom:12px"></div>
+    <div class="form-grid">
+      <div class="form-row2">
+        <div class="form-field">
+          <label class="form-label">Дата на закриване *</label>
+          <input class="form-input" id="cl_date" type="date">
+          <span class="form-error" id="e_cl_date"></span>
+        </div>
+        <div class="form-field">
+          <label class="form-label">Основание</label>
+          <select class="form-input" id="cl_reason">
+            <option value="repaid">Погасен изцяло на падеж</option>
+            <option value="early">Предсрочно погасен</option>
+            <option value="refinanced">Рефинансиран / нов договор</option>
+            <option value="collateral">Погасен от обезпечение</option>
+            <option value="writtenoff">Отписан / несъбираем</option>
+            <option value="other">Друго</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-field">
+        <label class="form-label">Бележка при закриване</label>
+        <textarea class="form-input" id="cl_note" rows="2" style="resize:vertical" placeholder="Заличена ипотека, издадено удостоверение за липса на задължения..."></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeCloseModal()">Отказ</button>
+      <button class="btn btn-primary" style="background:#374151" onclick="saveClose()">📦 Закрий договора</button>
+    </div>
+  </div>
+</div>
+
 <!-- SETTINGS MODAL -->
 <div class="overlay" id="settingsOverlay" style="display:none" onclick="if(event.target===this)closeSettings()">
   <div class="modal" style="max-width:520px">
@@ -484,6 +546,8 @@ const GS_URL = localStorage.getItem('gs_url') || '';
 const STORAGE_KEY = 'credit_portfolio_v3';
 let contracts = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
 let activeFilter = 'all';
+let activeScope = 'active'; // active | closed | all
+let closingContractId = null;
 let expandedId = null;
 let expandedTab = {};
 let isSyncing = false;
@@ -630,7 +694,29 @@ function nextTenth() {
   return d;
 }
 function monthName(d) { return d.toLocaleDateString('bg-BG',{month:'long'}); }
-function toDateInput(d) { if(!d) return ''; return d.toISOString().slice(0,10); }
+function toDateInput(d) { if(!d) return ''; return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+
+// ══════════════════════════════════════════════════════════════
+// STATUS HELPERS (активен / закрит)
+// ══════════════════════════════════════════════════════════════
+const CLOSE_REASONS = {
+  repaid: 'Погасен изцяло на падеж',
+  early: 'Предсрочно погасен',
+  refinanced: 'Рефинансиран / нов договор',
+  collateral: 'Погасен от обезпечение',
+  writtenoff: 'Отписан / несъбираем',
+  other: 'Друго'
+};
+function isClosed(c) { return c && c.status === 'closed'; }
+// Референтна дата за начисления: при закрит договор — датата на закриване (ако е в миналото)
+function refDate(c) {
+  const t = today();
+  if(isClosed(c)) {
+    const cd = parseDate(c.closedDate);
+    if(cd && cd < t) return cd;
+  }
+  return t;
+}
 
 // ══════════════════════════════════════════════════════════════
 // FINANCE ENGINE
@@ -687,12 +773,15 @@ function getInterestSchedule(c) {
   const periods = [];
   let yr = firstDd.getFullYear();
   let mo = firstDd.getMonth() + 1;
+  // При закрит договор графикът спира с месеца на закриване
+  const closedAt = isClosed(c) ? parseDate(c.closedDate) : null;
 
   // Generate months up to current + 1
   let safety = 0;
   while(safety++ < 120) {
     const dueDate = new Date(yr, mo, 10); // 10th of following month
     if(dueDate > new Date(t.getFullYear(), t.getMonth()+2, 10)) break;
+    if(closedAt && (yr > closedAt.getFullYear() || (yr === closedAt.getFullYear() && mo > closedAt.getMonth()+1))) break;
     const interest = calcMonthlyInterestDue(c, yr, mo);
     if(interest > 0) {
       periods.push({ year: yr, month: mo, dueDate, interest, periodLabel: mo+'/'+yr });
@@ -722,8 +811,9 @@ function getPaymentStatus(c) {
     }, 0);
 
     const isPaid = paid >= period.interest - 0.01;
-    const isLate = !isPaid && today() > period.dueDate;
-    const daysLate = isLate ? daysBetween(period.dueDate, today()) : 0;
+    const ref = refDate(c); // при закрит договор наказателната лихва спира на датата на закриване
+    const isLate = !isPaid && ref > period.dueDate;
+    const daysLate = isLate ? daysBetween(period.dueDate, ref) : 0;
 
     // Penalty interest on unpaid interest: rate + 3pp per month (360/360)
     const penaltyRate = (+c.rate||2) + (+c.penaltyInterest||3);
@@ -772,11 +862,15 @@ function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;'
 // ══════════════════════════════════════════════════════════════
 function enrich(c) {
   const end = parseDate(c.endDate);
-  const _monthly = calcMonthlyInterestDue(c, today().getFullYear(), today().getMonth()+1);
+  const _closed = isClosed(c);
+  const _monthly = _closed ? 0 : calcMonthlyInterestDue(c, today().getFullYear(), today().getMonth()+1);
   const _drawn = getCurrentDrawn(c);
   const _outstanding = getTotalOutstandingInterest(c);
   const _penalty = getTotalPenalty(c);
-  return { ...c, _end: end, _dEnd: daysUntil(end), _monthly, _drawn, _outstanding, _penalty };
+  const _everDrawn = (c.drawdowns||[]).length > 0;
+  // Кандидат за закриване: имало е усвояване, главницата е 0 и няма неплатена лихва
+  const _repaidCandidate = !_closed && _everDrawn && _drawn < 0.01 && _outstanding < 0.01;
+  return { ...c, _end: end, _dEnd: _closed ? null : daysUntil(end), _monthly, _drawn, _outstanding, _penalty, _closed, _repaidCandidate };
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -790,11 +884,30 @@ function setFilter(f) {
   render();
 }
 
+function setScope(s) {
+  activeScope = s;
+  const map = {active:'sActive',closed:'sClosed',all:'sAllScope'};
+  Object.values(map).forEach(id => document.getElementById(id).classList.remove('active'));
+  document.getElementById(map[s]).classList.add('active');
+  // При закрити договори сортирането по дата на закриване е по-полезно
+  const sel = document.getElementById('sortSel');
+  if(s === 'closed' && sel.value === 'endDate') sel.value = 'closedDate';
+  if(s === 'active' && sel.value === 'closedDate') sel.value = 'endDate';
+  render();
+}
+
+function inScope(c) {
+  if(activeScope === 'active') return !isClosed(c);
+  if(activeScope === 'closed') return isClosed(c);
+  return true;
+}
+
 function getFiltered() {
   const q = (document.getElementById('searchInput')||{}).value?.toLowerCase()||'';
   const sort = document.getElementById('sortSel')?.value||'endDate';
-  let list = contracts.map(enrich);
-  if(q) list = list.filter(c => c.contractNo.toLowerCase().includes(q)||c.debtor.toLowerCase().includes(q)||(c.coDebtors||'').toLowerCase().includes(q));
+  let list = contracts.filter(inScope).map(enrich);
+  if(q) list = list.filter(c => [c.contractNo, c.debtor, c.coDebtors, c.mortgageDesc, c.notes, c.closeNote, ...(c.annexes||[]).map(a=>a.notes)]
+    .some(v => String(v||'').toLowerCase().includes(q)));
   if(activeFilter==='overdue') list = list.filter(c => c._dEnd!==null && c._dEnd<0);
   if(activeFilter==='expiring') list = list.filter(c => c._dEnd!==null && c._dEnd>=0 && c._dEnd<=45);
   if(activeFilter==='unpaid') list = list.filter(c => c._outstanding > 0);
@@ -803,6 +916,12 @@ function getFiltered() {
     if(sort==='principal') return b._drawn-a._drawn;
     if(sort==='monthly') return b._monthly-a._monthly;
     if(sort==='debtor') return a.debtor.localeCompare(b.debtor,'bg');
+    if(sort==='closedDate') {
+      // закритите — най-новите първо; активните след тях по краен срок
+      if(a._closed && b._closed) return (b.closedDate||'').localeCompare(a.closedDate||'');
+      if(a._closed !== b._closed) return a._closed ? -1 : 1;
+      return (a._dEnd??9999)-(b._dEnd??9999);
+    }
     return 0;
   });
   return list;
@@ -812,7 +931,12 @@ function getFiltered() {
 // STATS
 // ══════════════════════════════════════════════════════════════
 function renderStats() {
-  const all = contracts.map(enrich);
+  const activeContracts = contracts.filter(c => !isClosed(c));
+  const closedContracts = contracts.filter(isClosed);
+  const all = activeContracts.map(enrich);
+  const closedEnriched = closedContracts.map(enrich);
+  const closedWithDebt = closedEnriched.filter(c => c._drawn > 0.01 || c._outstanding > 0.01).length;
+  const candidates = all.filter(c => c._repaidCandidate).length;
   const totalDrawn = all.reduce((s,c)=>s+c._drawn,0);
   const totalM = all.reduce((s,c)=>s+c._monthly,0);
   const totalOutstanding = all.reduce((s,c)=>s+c._outstanding,0);
@@ -824,8 +948,8 @@ function renderStats() {
   document.getElementById('statsArea').innerHTML = `
     <div class="stat-card" style="border-color:#4a9eff33">
       <div class="stat-label">Активни договори</div>
-      <div class="stat-value" style="color:#4a9eff">${contracts.length}</div>
-      <div class="stat-sub">юридически лица</div>
+      <div class="stat-value" style="color:#4a9eff">${activeContracts.length}</div>
+      <div class="stat-sub">${candidates?`<span style="color:#34d399">${candidates} за закриване</span>`:'юридически лица'}</div>
     </div>
     <div class="stat-card" style="border-color:#b57bfa33">
       <div class="stat-label">Усвоена главница</div>
@@ -851,13 +975,25 @@ function renderStats() {
       <div class="stat-label">Изтекли / До 45 дни</div>
       <div class="stat-value" style="color:#ef4444">${overdue} <span style="font-size:14px;color:#f97316">/ ${expiring}</span></div>
       <div class="stat-sub">договори</div>
+    </div>
+    <div class="stat-card" style="border-color:#6b728055;cursor:pointer" onclick="setScope('closed')" title="Покажи закритите">
+      <div class="stat-label">Закрити договори</div>
+      <div class="stat-value" style="color:#9ca3af">${closedContracts.length}</div>
+      <div class="stat-sub">${closedWithDebt?`<span style="color:#f97316">${closedWithDebt} с остатък</span>`:'архив'}</div>
     </div>`;
 
-  document.getElementById('fAll').textContent = `Всички (${contracts.length})`;
-  document.getElementById('fOverdue').textContent = `⚠ Изтекли (${overdue})`;
-  document.getElementById('fExpiring').textContent = `🕐 До 45 дни (${expiring})`;
-  const unpaidCount = contracts.map(enrich).filter(c=>c._outstanding>0).length;
-  document.getElementById('fUnpaid').textContent = `💸 Неплатена лихва (${unpaidCount})`;
+  // Броячите на филтрите следват избрания обхват
+  const scoped = contracts.filter(inScope).map(enrich);
+  const sOver = scoped.filter(c=>c._dEnd!==null&&c._dEnd<0).length;
+  const sExp = scoped.filter(c=>c._dEnd!==null&&c._dEnd>=0&&c._dEnd<=45).length;
+  const sUnpaid = scoped.filter(c=>c._outstanding>0).length;
+  document.getElementById('fAll').textContent = `Всички (${scoped.length})`;
+  document.getElementById('fOverdue').textContent = `⚠ Изтекли (${sOver})`;
+  document.getElementById('fExpiring').textContent = `🕐 До 45 дни (${sExp})`;
+  document.getElementById('fUnpaid').textContent = `💸 Неплатена лихва (${sUnpaid})`;
+  document.getElementById('sActive').textContent = `Активни (${activeContracts.length})`;
+  document.getElementById('sClosed').textContent = `📦 Закрити (${closedContracts.length})`;
+  document.getElementById('sAllScope').textContent = `Всички (${contracts.length})`;
 
   const dn = daysUntil(nt);
   document.getElementById('nextPayLabel').innerHTML = `Следващ падеж: <strong>10-о ${monthName(nt)}</strong> (${dn===0?'днес':'след '+dn+' дни'})`;
@@ -878,7 +1014,9 @@ function render() {
     return;
   }
   if(list.length===0) {
-    el.innerHTML = `<div class="empty-state"><div style="color:#6b7280;font-size:14px">Няма резултати</div></div>`;
+    const msg = activeScope==='closed' ? 'Няма закрити договори, отговарящи на търсенето' : activeScope==='active' ? 'Няма активни договори, отговарящи на търсенето' : 'Няма резултати';
+    const hint = activeScope!=='all' && (document.getElementById('searchInput').value||'') ? `<div style="margin-top:8px"><span style="color:#4a9eff;cursor:pointer;font-size:12px" onclick="setScope('all')">Търси във всички договори →</span></div>` : '';
+    el.innerHTML = `<div class="empty-state"><div style="color:#6b7280;font-size:14px">${msg}</div>${hint}</div>`;
     return;
   }
 
@@ -896,7 +1034,12 @@ function render() {
     let detailHtml = '';
     if(isExp) {
       // -- INFO TAB --
-      const infoHtml = `
+      const closedBanner = c._closed ? `
+        <div class="closed-banner">📦 <strong>Закрит на ${fmtDate(parseDate(c.closedDate))}</strong> — ${esc(CLOSE_REASONS[c.closeReason]||c.closeReason||'')}
+          ${c.closeNote?`<div style="color:#9ca3af;font-style:italic;margin-top:3px">${esc(c.closeNote)}</div>`:''}
+          ${(c._drawn>0.01||c._outstanding>0.01)?`<div style="color:#f97316;margin-top:3px">⚠ Към датата на закриване има остатък: главница ${numFmt(c._drawn)}, лихва ${numFmt(c._outstanding)}</div>`:''}
+        </div>` : '';
+      const infoHtml = `${closedBanner}
         <div class="info-grid">
           <div><div class="detail-label">Начална дата</div><div class="detail-value">${fmtDate(parseDate(c.startDate))}</div></div>
           <div><div class="detail-label">Краен срок</div><div class="detail-value" style="color:${col}">${fmtDate(parseDate(c.endDate))}</div></div>
@@ -1033,14 +1176,20 @@ function render() {
 
     const latestAnnex = (c.annexes||[]).slice(-1)[0];
     const effectiveEndDate = latestAnnex ? parseDate(latestAnnex.newEndDate) : parseDate(c.endDate);
-    const effectiveDays = daysUntil(effectiveEndDate);
-    const effCol = urgColor(effectiveDays);
+    const effectiveDays = c._closed ? null : daysUntil(effectiveEndDate);
+    const effCol = c._closed ? '#6b7280' : urgColor(effectiveDays);
+    const statusBadge = c._closed
+      ? `<span class="badge" style="color:#9ca3af;background:#1f2937;border-color:#374151">📦 Закрит ${fmtDateShort(parseDate(c.closedDate))}</span>`
+      : `<span class="badge" style="color:${effCol};background:${effCol}22;border-color:${effCol}55">${urgLabel(effectiveDays)}</span>`;
+    const archBtn = c._closed
+      ? `<button class="btn-icon-arch" onclick="reopenContract('${c.id}')" title="Възстанови като активен">↩</button>`
+      : `<button class="btn-icon-arch" onclick="openCloseModal('${c.id}')" title="Закрий / архивирай">📦</button>`;
 
     return `
-    <div class="contract-row" style="border-left:3px solid ${effCol}">
+    <div class="contract-row${c._closed?' closed':''}" style="border-left:3px solid ${effCol}">
       <div class="row-main" onclick="toggleExpand('${c.id}')">
         <div>
-          <div class="row-meta">${esc(c.contractNo)}${c.mortgage?'<span class="pill">🏠</span>':''}${latestAnnex?`<span class="pill pill-orange">АНЕ ${latestAnnex.no}</span>`:''}${hasUnpaid?'<span class="pill pill-red">ЛИХВА!</span>':''}</div>
+          <div class="row-meta">${esc(c.contractNo)}${c.mortgage?'<span class="pill">🏠</span>':''}${latestAnnex?`<span class="pill pill-orange">АНЕ ${latestAnnex.no}</span>`:''}${hasUnpaid?'<span class="pill pill-red">ЛИХВА!</span>':''}${c._closed?'<span class="pill pill-grey">ЗАКРИТ</span>':''}${c._repaidCandidate?'<span class="pill pill-green" title="Главницата е погасена и няма неплатена лихва">ПОГАСЕН?</span>':''}</div>
           <div class="row-primary">${esc(c.debtor)}</div>
           ${c.coDebtors?`<div class="row-secondary">${esc(c.coDebtors)}</div>`:''}
         </div>
@@ -1060,9 +1209,10 @@ function render() {
         </div>
         <div>
           <div class="row-meta">Статус</div>
-          <span class="badge" style="color:${effCol};background:${effCol}22;border-color:${effCol}55">${urgLabel(effectiveDays)}</span>
+          ${statusBadge}
         </div>
         <div class="row-actions" onclick="event.stopPropagation()">
+          ${archBtn}
           <button class="btn-icon" onclick="openContractModal('${c.id}')" title="Редактиране">✏️</button>
           <button class="btn-icon-del" onclick="askDeleteContract('${c.id}')" title="Изтриване">🗑</button>
         </div>
@@ -1071,7 +1221,7 @@ function render() {
     </div>`;
   }).join('');
 
-  document.getElementById('footerNote').textContent = 'Данните се съхраняват локално в браузъра. Лихва: 360/360, падеж 10-о число. Наказателна лихва при забава на лихва: договорен % + 3пп. При забава на главница: 0.2%/ден.';
+  document.getElementById('footerNote').textContent = 'Обобщените показатели горе са само за активните договори; при закрит договор лихвата и наказателната лихва спират на датата на закриване. Данните се съхраняват локално в браузъра. Лихва: 360/360, падеж 10-о число. Наказателна лихва при забава на лихва: договорен % + 3пп. При забава на главница: 0.2%/ден.';
 }
 
 function toggleExpand(id) { expandedId = expandedId===id?null:id; render(); }
@@ -1138,6 +1288,12 @@ function saveContract() {
     drawdowns: existing?.drawdowns||[],
     payments: existing?.payments||[],
     annexes: existing?.annexes||[],
+    // preserve status / archive data
+    status: existing?.status||'active',
+    closedDate: existing?.closedDate||'',
+    closeReason: existing?.closeReason||'',
+    closeNote: existing?.closeNote||'',
+    origEndDate: existing?.origEndDate||'',
   };
   if(editingContractId) contracts = contracts.map(c=>c.id===editingContractId?obj:c);
   else contracts.push(obj);
@@ -1274,10 +1430,70 @@ function saveAnnex() {
   if(editingAnnexId) c.annexes = c.annexes.map(a=>a.id===editingAnnexId?obj:a);
   else c.annexes.push(obj);
   c.annexes.sort((a,b)=>a.date.localeCompare(b.date));
+  // Пази първоначалния краен срок, за да може да се върне при изтриване на анексите
+  if(!c.origEndDate) c.origEndDate = c.endDate;
   // Update contract endDate to reflect latest annex
   c.endDate = c.annexes.slice(-1)[0].newEndDate;
   save(); closeAnnexModal(); render();
   showToast('Анексът е записан ✓');
+}
+
+// ══════════════════════════════════════════════════════════════
+// CLOSE / ARCHIVE / REOPEN
+// ══════════════════════════════════════════════════════════════
+function openCloseModal(id) {
+  closingContractId = id;
+  const c = contracts.find(x=>x.id===id);
+  if(!c) return;
+  const e = enrich(c);
+  const cur = esc(c.currency||'EUR');
+  document.getElementById('closeModalTitle').textContent = `📦 Закриване — ${c.contractNo}`;
+
+  // Предлагана дата: последното плащане по главница, иначе днес
+  const lastPrincipalPay = (c.payments||[]).filter(p=>p.type==='principal'||p.type==='mixed').map(p=>p.date).sort().slice(-1)[0];
+  document.getElementById('cl_date').value = (e._repaidCandidate && lastPrincipalPay) ? lastPrincipalPay : toDateInput(today());
+  document.getElementById('cl_reason').value = 'repaid';
+  document.getElementById('cl_note').value = '';
+  document.getElementById('e_cl_date').textContent = '';
+
+  const ctx = document.getElementById('closeContext');
+  const issues = [];
+  if(e._drawn > 0.01) issues.push(`непогасена главница <strong>${numFmt(e._drawn)} ${cur}</strong>`);
+  if(e._outstanding > 0.01) issues.push(`неплатена лихва <strong>${numFmt(e._outstanding)} ${cur}</strong>`);
+  if(e._penalty > 0.01) issues.push(`начислена наказателна лихва <strong>${numFmt(e._penalty)} ${cur}</strong>`);
+  ctx.innerHTML = issues.length
+    ? `<div class="warn-box">⚠ По договора все още има ${issues.join(', ')}.<br>Ако закриете договора, начисляването спира към датата на закриване, а остатъкът ще се вижда в архива. Ако длъжникът е платил, запишете първо плащането.</div>`
+    : `<div class="closed-banner" style="margin-bottom:0;color:#86efac;border-color:#166534;background:#0d2b1a">✓ ${esc(c.debtor)}: главницата е погасена и няма неплатена лихва.</div>`;
+  document.getElementById('closeModalOverlay').style.display = 'flex';
+}
+function closeCloseModal() { document.getElementById('closeModalOverlay').style.display='none'; closingContractId=null; }
+
+function saveClose() {
+  const date = document.getElementById('cl_date').value;
+  if(!date) { document.getElementById('e_cl_date').textContent='Задължително'; return; }
+  const c = contracts.find(x=>x.id===closingContractId);
+  if(!c) return;
+  const firstDd = (c.drawdowns||[]).map(d=>d.date).sort()[0];
+  if(firstDd && date < firstDd) { document.getElementById('e_cl_date').textContent='Преди първото усвояване'; return; }
+  c.status = 'closed';
+  c.closedDate = date;
+  c.closeReason = document.getElementById('cl_reason').value;
+  c.closeNote = document.getElementById('cl_note').value.trim();
+  if(expandedId === c.id && activeScope === 'active') expandedId = null;
+  save(); closeCloseModal(); render();
+  showToast('📦 Договорът е закрит и преместен в архива');
+}
+
+function reopenContract(id) {
+  const c = contracts.find(x=>x.id===id);
+  if(!c) return;
+  c.status = 'active';
+  // Пазим историята на последното закриване в бележката, за да не се губи
+  const hist = `[Закрит ${c.closedDate||'?'} — ${CLOSE_REASONS[c.closeReason]||c.closeReason||''}${c.closeNote?': '+c.closeNote:''}; възстановен ${toDateInput(today())}]`;
+  c.notes = c.notes ? c.notes + '\n' + hist : hist;
+  c.closedDate = ''; c.closeReason = ''; c.closeNote = '';
+  save(); render();
+  showToast('↩ Договорът е възстановен като активен');
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -1310,7 +1526,7 @@ function confirmDelete() {
       if(type==='annex') {
         c.annexes = (c.annexes||[]).filter(x=>x.id!==itemId);
         // revert endDate if no more annexes
-        if(c.annexes.length === 0) c.endDate = c._origEndDate||c.endDate;
+        if(c.annexes.length === 0) c.endDate = c.origEndDate||c.endDate;
         else c.endDate = c.annexes.slice(-1)[0].newEndDate;
       }
     }
@@ -1324,7 +1540,7 @@ function confirmDelete() {
 // ══════════════════════════════════════════════════════════════
 function exportCSV() {
   const rows = [
-    ['Номер','Длъжник','Съдлъжници','Валута','Кредитен лимит','Усвоена главница',
+    ['Номер','Статус','Дата закриване','Основание закриване','Длъжник','Съдлъжници','Валута','Кредитен лимит','Усвоена главница',
      'Лихва %','Месечна лихва','Неплатена лихва','Начислена нак. лихва',
      'Начална дата','Краен срок','Брой анекси','Последен анекс до',
      'Ипотека','Брой усвоявания','Статус (дни)','Бележки']
@@ -1332,13 +1548,15 @@ function exportCSV() {
   contracts.map(enrich).forEach(c => {
     const lastAnnex = (c.annexes||[]).slice(-1)[0];
     rows.push([
-      c.contractNo, c.debtor, c.coDebtors||'', c.currency||'EUR',
+      c.contractNo, c._closed?'Закрит':'Активен', c.closedDate||'',
+      c._closed?(CLOSE_REASONS[c.closeReason]||c.closeReason||''):'',
+      c.debtor, c.coDebtors||'', c.currency||'EUR',
       c.principal, numFmt(c._drawn),
       c.rate, numFmt(c._monthly), numFmt(c._outstanding), numFmt(c._penalty),
       c.startDate, c.endDate, (c.annexes||[]).length, lastAnnex?.newEndDate||'',
       c.mortgage?'Да':'Не', (c.drawdowns||[]).length,
-      c._dEnd===null?'':c._dEnd<0?'ПРОСРОЧЕН ('+Math.abs(c._dEnd)+' дни)':c._dEnd+' дни',
-      c.notes||''
+      c._closed?'—':c._dEnd===null?'':c._dEnd<0?'ПРОСРОЧЕН ('+Math.abs(c._dEnd)+' дни)':c._dEnd+' дни',
+      [c.notes, c.closeNote].filter(Boolean).join(' | ')
     ]);
   });
 
